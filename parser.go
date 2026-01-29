@@ -108,9 +108,20 @@ func parseRangeToken(key, content string) (op string, k string, args any, err er
 
 // parseIndexToken 解析索引 token（如 [0], [0,1,2]）
 func parseIndexToken(key, content string) (op string, k string, args any, err error) {
-	indices := []int{}
+	// 优化：单个索引的快速路径
+	if !strings.Contains(content, ",") {
+		idx, err := strconv.Atoi(strings.TrimSpace(content))
+		if err != nil {
+			return "", "", nil, fmt.Errorf("invalid index: %s", content)
+		}
+		return opIdx, key, []int{idx}, nil
+	}
 
-	for _, part := range strings.Split(content, ",") {
+	// 多个索引
+	parts := strings.Split(content, ",")
+	indices := make([]int, 0, len(parts))
+
+	for _, part := range parts {
 		idx, err := strconv.Atoi(strings.TrimSpace(part))
 		if err != nil {
 			return "", "", nil, fmt.Errorf("invalid index: %s", part)

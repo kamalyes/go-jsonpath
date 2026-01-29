@@ -47,32 +47,60 @@ func getFiltered(obj, root any, filter string) ([]any, error) {
 
 // filterSlice 过滤 Slice
 func filterSlice(value reflect.Value, root any, lp, op, rp string) ([]any, error) {
-	res := []any{}
+	length := value.Len()
+	// 预分配容量，假设大约一半元素会匹配
+	res := make([]any, 0, length/2)
 
 	if op == OpRegex {
 		pat, err := regFilterCompile(rp)
 		if err != nil {
 			return nil, err
 		}
-		for i := 0; i < value.Len(); i++ {
-			tmp := value.Index(i).Interface()
-			ok, err := evalRegFilter(tmp, root, lp, pat)
-			if err != nil {
-				return nil, err
+		// 优化：对于 []any，避免反射
+		if slice, ok := value.Interface().([]any); ok {
+			for _, tmp := range slice {
+				ok, err := evalRegFilter(tmp, root, lp, pat)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
-			if ok {
-				res = append(res, tmp)
+		} else {
+			for i := 0; i < length; i++ {
+				tmp := value.Index(i).Interface()
+				ok, err := evalRegFilter(tmp, root, lp, pat)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
 		}
 	} else {
-		for i := 0; i < value.Len(); i++ {
-			tmp := value.Index(i).Interface()
-			ok, err := evalFilter(tmp, root, lp, op, rp)
-			if err != nil {
-				return nil, err
+		// 优化：对于 []any，避免反射
+		if slice, ok := value.Interface().([]any); ok {
+			for _, tmp := range slice {
+				ok, err := evalFilter(tmp, root, lp, op, rp)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
-			if ok {
-				res = append(res, tmp)
+		} else {
+			for i := 0; i < length; i++ {
+				tmp := value.Index(i).Interface()
+				ok, err := evalFilter(tmp, root, lp, op, rp)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
 		}
 	}
@@ -82,32 +110,59 @@ func filterSlice(value reflect.Value, root any, lp, op, rp string) ([]any, error
 
 // filterMap 过滤 Map
 func filterMap(value reflect.Value, root any, lp, op, rp string) ([]any, error) {
-	res := []any{}
+	// 预分配容量
+	res := make([]any, 0, value.Len()/2)
 
 	if op == OpRegex {
 		pat, err := regFilterCompile(rp)
 		if err != nil {
 			return nil, err
 		}
-		for _, kv := range value.MapKeys() {
-			tmp := value.MapIndex(kv).Interface()
-			ok, err := evalRegFilter(tmp, root, lp, pat)
-			if err != nil {
-				return nil, err
+		// 优化：对于 map[string]any，避免反射
+		if jsonMap, ok := value.Interface().(map[string]any); ok {
+			for _, tmp := range jsonMap {
+				ok, err := evalRegFilter(tmp, root, lp, pat)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
-			if ok {
-				res = append(res, tmp)
+		} else {
+			for _, kv := range value.MapKeys() {
+				tmp := value.MapIndex(kv).Interface()
+				ok, err := evalRegFilter(tmp, root, lp, pat)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
 		}
 	} else {
-		for _, kv := range value.MapKeys() {
-			tmp := value.MapIndex(kv).Interface()
-			ok, err := evalFilter(tmp, root, lp, op, rp)
-			if err != nil {
-				return nil, err
+		// 优化：对于 map[string]any，避免反射
+		if jsonMap, ok := value.Interface().(map[string]any); ok {
+			for _, tmp := range jsonMap {
+				ok, err := evalFilter(tmp, root, lp, op, rp)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
-			if ok {
-				res = append(res, tmp)
+		} else {
+			for _, kv := range value.MapKeys() {
+				tmp := value.MapIndex(kv).Interface()
+				ok, err := evalFilter(tmp, root, lp, op, rp)
+				if err != nil {
+					return nil, err
+				}
+				if ok {
+					res = append(res, tmp)
+				}
 			}
 		}
 	}

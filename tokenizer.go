@@ -28,7 +28,8 @@ func tokenize(query string) ([]string, error) {
 		return nil, ErrEmptyPath
 	}
 
-	tokens := []string{}
+	// 预分配容量，减少扩容
+	tokens := make([]string, 0, 8)
 	token := ""
 	quoteChar := rune(0)
 

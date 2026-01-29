@@ -31,7 +31,8 @@ func (c *Compiled) Lookup(obj any) (any, error) {
 		case opKey:
 			// 如果 obj 是数组（来自递归搜索或过滤），从每个元素中提取 key
 			if arr, ok := obj.([]any); ok {
-				var results []any
+				// 预分配容量
+				results := make([]any, 0, len(arr))
 				for _, item := range arr {
 					if val, err := getKey(item, s.key); err == nil {
 						// 如果结果也是数组，展平
@@ -60,7 +61,8 @@ func (c *Compiled) Lookup(obj any) (any, error) {
 
 			indices := s.args.([]int)
 			if len(indices) > 1 {
-				res := []any{}
+				// 预分配容量
+				res := make([]any, 0, len(indices))
 				for _, x := range indices {
 					tmp, err := getIdx(obj, x)
 					if err != nil {
@@ -99,7 +101,8 @@ func (c *Compiled) Lookup(obj any) (any, error) {
 			if len(s.key) > 0 {
 				// 如果 obj 是数组（可能来自递归搜索），需要从每个元素中提取 key
 				if arr, isArray := obj.([]any); isArray {
-					var extracted []any
+					// 预分配容量
+					extracted := make([]any, 0, len(arr))
 					for _, item := range arr {
 						if val, err := getKey(item, s.key); err == nil {
 							extracted = append(extracted, val)
@@ -111,7 +114,7 @@ func (c *Compiled) Lookup(obj any) (any, error) {
 							obj = extracted[0]
 						} else {
 							// 多个结果，需要对每个应用过滤器
-							var allFiltered []any
+							allFiltered := make([]any, 0, len(extracted))
 							for _, item := range extracted {
 								filtered, err := getFiltered(item, root, s.args.(string))
 								if err != nil {
@@ -145,7 +148,8 @@ func (c *Compiled) Lookup(obj any) (any, error) {
 			// 启发式优化：如果下一步是 key 操作，排除 slice 避免重复匹配
 			if i+1 < len(c.steps) && c.steps[i+1].op == opKey {
 				if candidates, ok := obj.([]any); ok {
-					filtered := []any{}
+					// 预分配容量
+					filtered := make([]any, 0, len(candidates))
 					for _, cand := range candidates {
 						v := reflect.ValueOf(cand)
 						if v.Kind() != reflect.Slice {

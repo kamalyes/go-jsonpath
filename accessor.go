@@ -47,7 +47,7 @@ func getKey(obj any, key string) (any, error) {
 
 // getKeyFromMap 从 Map 中获取键值
 func getKeyFromMap(obj any, key string, value reflect.Value) (any, error) {
-	// 优化：如果是标准 JSON map，直接访问
+	// 优化：如果是标准 JSON map，直接访问（避免反射）
 	if jsonMap, ok := obj.(map[string]any); ok {
 		val, exists := jsonMap[key]
 		if !exists {
@@ -56,7 +56,14 @@ func getKeyFromMap(obj any, key string, value reflect.Value) (any, error) {
 		return val, nil
 	}
 
-	// 通用 Map 处理
+	// 通用 Map 处理 - 使用 MapIndex 直接查找
+	keyValue := reflect.ValueOf(key)
+	mapValue := value.MapIndex(keyValue)
+	if mapValue.IsValid() {
+		return mapValue.Interface(), nil
+	}
+
+	// 如果直接查找失败，遍历所有键（处理非字符串键的情况）
 	for _, kv := range value.MapKeys() {
 		if kv.String() == key {
 			return value.MapIndex(kv).Interface(), nil
@@ -72,11 +79,22 @@ func getKeyFromSlice(obj any, key string, value reflect.Value) (any, error) {
 		return obj, nil
 	}
 
-	res := []any{}
-	for i := 0; i < value.Len(); i++ {
-		tmp, _ := getIdx(obj, i)
-		if v, err := getKey(tmp, key); err == nil {
-			res = append(res, v)
+	length := value.Len()
+	res := make([]any, 0, length)
+
+	// 优化：对于 []any，避免反射
+	if slice, ok := obj.([]any); ok {
+		for _, item := range slice {
+			if v, err := getKey(item, key); err == nil {
+				res = append(res, v)
+			}
+		}
+	} else {
+		for i := 0; i < length; i++ {
+			tmp := value.Index(i).Interface()
+			if v, err := getKey(tmp, key); err == nil {
+				res = append(res, v)
+			}
 		}
 	}
 	return res, nil
@@ -222,8 +240,9 @@ func getRangeFromSlice(value reflect.Value, frm, to any) (any, error) {
 
 // getRangeFromMap 从 Map 获取所有值（用于通配符 [*]）
 func getRangeFromMap(obj any, value reflect.Value) (any, error) {
-	var res []any
+	// 优化：对于标准 JSON map，避免反射
 	if jsonMap, ok := obj.(map[string]any); ok {
+		res := make([]any, 0, len(jsonMap))
 		for _, v := range jsonMap {
 			res = append(res, v)
 		}
@@ -231,6 +250,7 @@ func getRangeFromMap(obj any, value reflect.Value) (any, error) {
 	}
 
 	keys := value.MapKeys()
+	res := make([]any, 0, len(keys))
 	for _, k := range keys {
 		res = append(res, value.MapIndex(k).Interface())
 	}
@@ -239,7 +259,8 @@ func getRangeFromMap(obj any, value reflect.Value) (any, error) {
 
 // getAllDescendants 递归获取对象的所有后代节点
 func getAllDescendants(obj any) []any {
-	res := []any{}
+	// 预分配容量，减少扩容次数
+	res := make([]any, 0, 32)
 	var recurse func(curr any)
 	recurse = func(curr any) {
 		res = append(res, curr)
@@ -259,12 +280,26 @@ func getAllDescendants(obj any) []any {
 
 		switch kind {
 		case reflect.Map:
-			for _, k := range v.MapKeys() {
-				recurse(v.MapIndex(k).Interface())
+			// 优化：对于标准 JSON map，避免反射
+			if jsonMap, ok := curr.(map[string]any); ok {
+				for _, val := range jsonMap {
+					recurse(val)
+				}
+			} else {
+				for _, k := range v.MapKeys() {
+					recurse(v.MapIndex(k).Interface())
+				}
 			}
 		case reflect.Slice, reflect.Array:
-			for i := 0; i < v.Len(); i++ {
-				recurse(v.Index(i).Interface())
+			// 优化：对于 []any，避免反射
+			if slice, ok := curr.([]any); ok {
+				for _, item := range slice {
+					recurse(item)
+				}
+			} else {
+				for i := 0; i < v.Len(); i++ {
+					recurse(v.Index(i).Interface())
+				}
 			}
 		}
 	}
